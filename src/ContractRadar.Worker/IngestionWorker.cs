@@ -21,13 +21,16 @@ public sealed class IngestionWorker(
             var from = to.AddDays(-days);
             var limit = Math.Clamp(configuration.GetValue("Ingestion:MaxPages", 1), 1, 25);
             var total = 0;
+            string? next = null;
             for (var page = 1; page <= limit; page++)
             {
-                var releases = await client.FetchPageAsync(from, to, page, stoppingToken);
+                var (releases, nextLink) = await client.FetchPageAsync(from, to, next, stoppingToken);
                 if (releases.Count == 0) break;
                 await store.UpsertAsync(releases, stoppingToken);
                 total += releases.Count;
                 logger.LogInformation("Stored {Count} releases from page {Page}", releases.Count, page);
+                next = nextLink;
+                if (string.IsNullOrWhiteSpace(next)) break;
             }
             logger.LogInformation("Ingestion completed: {Count} raw releases stored", total);
         }
