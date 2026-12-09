@@ -39,7 +39,27 @@ public sealed class NoticeStore(IConfiguration configuration)
                        ) AS item
                        WHERE item->'classification'->>'scheme' = 'CPV'
                          AND item->'classification'->>'id' LIKE '9091%'
-                   ) AS cleaning_tender_cpv_match
+                   ) AS cleaning_tender_cpv_match,
+                   c->'period'->>'maxExtentDate' AS maximum_extent_date,
+                   c->>'hasRenewal' AS has_renewal,
+                   c->'renewal'->>'description' AS renewal_description,
+                   c->'documents' AS contract_documents,
+                   EXISTS (
+                       SELECT 1
+                       FROM jsonb_array_elements(
+                           CASE WHEN jsonb_typeof(a->'items') = 'array'
+                           THEN a->'items' ELSE '[]'::jsonb END
+                       ) AS item
+                       CROSS JOIN LATERAL jsonb_array_elements(
+                           (CASE WHEN jsonb_typeof(item->'classification') = 'object'
+                            THEN jsonb_build_array(item->'classification') ELSE '[]'::jsonb END)
+                           ||
+                           (CASE WHEN jsonb_typeof(item->'additionalClassifications') = 'array'
+                            THEN item->'additionalClassifications' ELSE '[]'::jsonb END)
+                       ) AS cpv
+                       WHERE cpv->>'scheme' = 'CPV'
+                         AND cpv->>'id' LIKE '9091%'
+                   ) AS cleaning_award_cpv_match
             FROM raw_notices n
             CROSS JOIN LATERAL jsonb_array_elements(
                 CASE WHEN jsonb_typeof(n.raw_json->'contracts') = 'array'
